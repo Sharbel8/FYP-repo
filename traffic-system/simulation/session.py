@@ -40,8 +40,16 @@ def load_predictor(settings: Settings, *, required: bool = False) -> Any:
 
     paths = (settings.simulation.path(settings.ml.model_path),
              settings.simulation.path(settings.ml.demand_model_path))
-    if all(Path(p).exists() for p in paths):
+    if not all(Path(p).exists() for p in paths):
+        if required:
+            raise SystemExit("Trained models not found. Run: python scripts/train_models.py")
+        return None
+    try:
         return TrafficPredictor(*paths)
-    if required:
-        raise SystemExit("Trained models not found. Run: python scripts/train_models.py")
-    return None
+    except Exception as exc:  # noqa: BLE001 - e.g. saved with another scikit-learn version
+        message = (f"Could not load the trained models ({type(exc).__name__}). They were probably "
+                   "saved with another scikit-learn version. Retrain them: python scripts/train_models.py")
+        if required:
+            raise SystemExit(message) from exc
+        logger.warning("%s. Continuing without ML predictions.", message)
+        return None
