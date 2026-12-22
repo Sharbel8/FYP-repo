@@ -1,25 +1,43 @@
-"""Tests for the dashboard's read-only MongoDB data adapter."""
+"""Tests for the dashboard's read-only data adapter."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from mongomock import MongoClient as MockMongoClient
 
 from dashboard import DashboardDataService
-from database import AggregateRepository, DetectionRepository, PredictionRepository, SignalStateRepository
+from dashboard.data import congestion_heatmap, hourly_pattern
+from database import (AggregateRepository, PredictionRepository, SimulationRunRepository,
+                      SystemHealthRepository)
+from preprocessing import compute_features
 
 
-def test_dashboard_adapter_returns_snapshot_and_history() -> None:
+def test_dashboard_service() -> None:
     db = MockMongoClient()["traffic_test"]
-    detections, signals = DetectionRepository(db), SignalStateRepository(db)
     aggregates, predictions = AggregateRepository(db), PredictionRepository(db)
-    now = datetime.now(timezone.utc)
-    detections.insert_counts(counts={"car": 3, "person": 1})
-    signals.insert_state(state="GREEN", elapsed_s=4)
-    aggregates.insert_aggregate(window_start=now, window_end=now, features={"vehicle_count": 3, "flow_rate_per_min": 18, "congestion_score": .2})
-    predictions.insert_prediction(label="low", probability=.8, model_version="test")
-    service = DashboardDataService(detections, signals, aggregates, predictions)
-    assert service.latest_snapshot()["prediction"]["label"] == "low"
-    history = service.aggregate_history()
-    assert len(history) == 1 and history.iloc[0]["vehicle_count"] == 3
+    runs, health = SimulationRunRepository(db), SystemHealthRepository(db)
+    start = datetime(2026, 1, 5, 7, tzinfo=timezone.utc)
+    for i in range(3):
+        for approach in "NSEW":
+            f = compute_features(vehicle_count=i + 1, hour_of_day=7, approach=approach)
+            aggregates.insert_aggregate(window_start=start + timedelta(minutes=i),
+                                        window_end=start + timedelta(minutes=i + 1), features=f.to_dict(),
+                                        lane_id=approach, extra={"run_id": "live_x", "counts": {"car": i + 1}})
+    predictions.insert_prediction(label="high", probability=0.7, model_version="t",
+                                  extra={"run_id": "live_x", "lane_id": "N", "predicted_vehicle_count": 9})
+    runs.upsert_run(run_id="c1", summary={"purpose": "comparison", "controller": "fixed", "scenario": "s"})
+    health.upsert_heartbeat(component="sumo_simulation", status="ok", metrics={"run_id": "live_x"})
+
+    service = DashboardDataService(aggregates, predictions, runs, health)
+    assert service.run_ids() == ["live_x"]
+    latest = service.latest_by_approach("live_x")
+    assert set(latest.index) == set("NSEW") and latest.loc["N", "vehicle_count"] == 3
+    assert service.latest_predictions("live_x")["N"]["label"] == "high"
+    assert len(service.comparison()) == 1
+    assert service.heartbeat()["metrics"]["run_id"] == "live_x"
+
+    frame = service.run_frame("live_x")
+    assert len(frame) == 12 and frame["count_car"].sum() == 4 * (1 + 2 + 3)
+    assert set(hourly_pattern(frame)["approach"]) == set("NSEW")
+    assert congestion_heatmap(frame).index.tolist() == ["Mon"]

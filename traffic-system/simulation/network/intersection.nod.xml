@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 4-way signalised intersection: centre junction C + four outer nodes. -->
+<nodes>
+    <node id="C" x="0"    y="0"    type="traffic_light"/>
+    <node id="N" x="0"    y="250"  type="priority"/>
+    <node id="S" x="0"    y="-250" type="priority"/>
+    <node id="E" x="250"  y="0"    type="priority"/>
+    <node id="W" x="-250" y="0"    type="priority"/>
+</nodes>

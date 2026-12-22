@@ -43,4 +43,9 @@ def ensure_indexes(database: Database) -> None:
         unique=True,
         name="system_health_component_unique",
     )
+    for name in (collections.DETECTIONS, collections.AGGREGATES, collections.SIGNAL_STATES):
+        database[name].create_index([("run_id", ASCENDING)], name=f"{name}_run_id")
+    database[collections.SIMULATION_RUNS].create_index(
+        [("run_id", ASCENDING)], unique=True, name="simulation_runs_run_id_unique"
+    )
     logger.info("MongoDB indexes ensured for database '%s'", database.name)

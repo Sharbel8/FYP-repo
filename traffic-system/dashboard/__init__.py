@@ -1,4 +1,4 @@
-"""Read-only MongoDB data access for the Streamlit dashboard."""
+"""Read-only data access for the Streamlit dashboard."""
 
 from dashboard.data import DashboardDataService
 

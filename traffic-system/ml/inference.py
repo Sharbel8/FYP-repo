@@ -1,4 +1,4 @@
-"""Load a saved congestion model and persist predictions."""
+"""Load the trained models and make live predictions during a simulation."""
 
 from __future__ import annotations
 
@@ -8,52 +8,54 @@ from typing import Any
 import joblib
 import pandas as pd
 
-from database import AggregateRepository, PredictionRepository
-from ml.training import FEATURE_COLUMNS
+from ml.dataset import LiveFeatureBuffer
 from utils import get_logger
 
 logger = get_logger("ml.inference")
 
 
-class CongestionPredictor:
-    """Predict the next congestion label from one aggregate's features."""
-
-    def __init__(self, model_path: str | Path) -> None:
-        path = Path(model_path)
-        if not path.exists():
-            raise FileNotFoundError(f"Model file does not exist: {path}")
-        artifact = joblib.load(path)
-        self.model = artifact["model"]
-        self.label_encoder = artifact["label_encoder"]
-        self.feature_columns = tuple(artifact["feature_columns"])
-        self.model_version = str(artifact["model_version"])
-
-    def predict(self, features: dict[str, Any]) -> tuple[str, float]:
-        """Return ``(label, probability)`` for one feature dictionary."""
-        missing = [field for field in self.feature_columns if field not in features]
-        if missing:
-            raise ValueError(f"Aggregate is missing model features: {', '.join(missing)}")
-        frame = pd.DataFrame([{field: float(features[field]) for field in self.feature_columns}])
-        encoded_label = int(self.model.predict(frame)[0])
-        label = str(self.label_encoder.inverse_transform([encoded_label])[0])
-        probabilities = self.model.predict_proba(frame)[0]
-        class_index = list(self.model.classes_).index(encoded_label)
-        return label, float(probabilities[class_index])
+def _load(path: str | Path) -> dict[str, Any]:
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"Model file does not exist: {p}. Run scripts/train_models.py first.")
+    return joblib.load(p)
 
 
-class PredictionService:
-    """Read the latest aggregate, predict it, and store the output in MongoDB."""
+class TrafficPredictor:
+    """
+    Wraps both models. Feed it every finished window with :meth:`observe`;
+    it remembers recent windows per approach (for lag features) and returns
+    ``(next_label, probability, next_vehicle_count)``.
+    """
 
-    def __init__(self, predictor: CongestionPredictor, aggregates: AggregateRepository, predictions: PredictionRepository, *, lane_id: str = "default") -> None:
-        self.predictor, self.aggregates, self.predictions, self.lane_id = predictor, aggregates, predictions, lane_id
+    def __init__(self, congestion_model_path: str | Path, demand_model_path: str | Path) -> None:
+        cong, demand = _load(congestion_model_path), _load(demand_model_path)
+        self.classifier, self.labels = cong["model"], list(cong["labels"])
+        self.regressor = demand["model"]
+        for model in (self.classifier, self.regressor):
+            if hasattr(model, "n_jobs"):
+                model.n_jobs = 1  # one row at a time: threads only add overhead
+        self.feature_columns = tuple(cong["feature_columns"])
+        self.model_version = str(cong["model_version"])
+        self.buffer = LiveFeatureBuffer()
+        self.latest: dict[str, tuple[str, float, float]] = {}
 
-    def predict_latest(self) -> str:
-        """Persist a prediction using the most recent aggregate for this lane."""
-        rows = self.aggregates.latest(lane_id=self.lane_id, limit=1)
-        if not rows:
-            raise ValueError(f"No aggregate available for lane '{self.lane_id}'")
-        aggregate = rows[0]
-        label, probability = self.predictor.predict(aggregate["features"])
-        identifier = self.predictions.insert_prediction(label=label, probability=probability, model_version=self.predictor.model_version, features_ref={"aggregate_id": str(aggregate.get("_id")), "window_end": aggregate.get("window_end"), "lane_id": self.lane_id})
-        logger.info("Stored prediction id=%s label=%s probability=%.3f", identifier, label, probability)
-        return identifier
+    def observe(self, approach: str, features: dict[str, Any]) -> tuple[str, float, float] | None:
+        row = self.buffer.push(approach, features)
+        if row is None:
+            return None
+        frame = pd.DataFrame([[row[c] for c in self.feature_columns]], columns=list(self.feature_columns))
+        # (a DataFrame keeps the feature names the models were trained with)
+        probabilities = self.classifier.predict_proba(frame)[0]
+        best = int(probabilities.argmax())
+        label = self.labels[int(self.classifier.classes_[best])]
+        arrivals = max(0.0, float(self.regressor.predict(frame)[0]))
+        self.latest[approach] = (label, float(probabilities[best]), arrivals)
+        return self.latest[approach]
+
+    # Small adapters used by the ML traffic-light controller
+    def predicted_arrivals(self, approach: str) -> float:
+        return self.latest.get(approach, ("low", 0.0, 0.0))[2]
+
+    def predicted_label(self, approach: str) -> str:
+        return self.latest.get(approach, ("low", 0.0, 0.0))[0]

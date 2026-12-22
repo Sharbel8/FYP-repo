@@ -13,6 +13,7 @@ from database.repositories import (
     DetectionRepository,
     PredictionRepository,
     SignalStateRepository,
+    SimulationRunRepository,
     SystemHealthRepository,
     build_repositories,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "MongoConnectionError",
     "PredictionRepository",
     "SignalStateRepository",
+    "SimulationRunRepository",
     "SystemHealthRepository",
     "build_repositories",
     "close_client",

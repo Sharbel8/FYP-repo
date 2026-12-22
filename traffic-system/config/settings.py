@@ -27,41 +27,43 @@ class AppSettings:
 
 
 @dataclass(frozen=True)
-class CameraSettings:
-    """Video capture configuration."""
+class SimulationSettings:
+    """SUMO scenario files and intersection layout."""
 
-    source: int | str = 0
-    width: int = 1280
-    height: int = 720
-    fps_target: int = 15
-    frame_skip: int = 1
+    network_file: str = "simulation/network/intersection.net.xml"
+    additional_files: tuple[str, ...] = (
+        "simulation/network/vtypes.add.xml",
+        "simulation/network/tls_programs.add.xml",
+    )
+    routes_dir: str = "data/routes"
+    output_dir: str = "data/output"
+    tls_id: str = "C"
+    approaches: dict[str, str] = field(
+        default_factory=lambda: {"N": "N_in", "S": "S_in", "E": "E_in", "W": "W_in"}
+    )
+    green_phases: dict[int, tuple[str, ...]] = field(
+        default_factory=lambda: {0: ("N", "S"), 2: ("E", "W")}
+    )
+    yellow_seconds: int = 3
+    step_length: float = 1.0
+    start_date: str = "2026-01-05"
+    seed: int = 42
+    gui: bool = False
+
+    def path(self, relative: str) -> Path:
+        """Resolve a project-relative path."""
+        return PROJECT_ROOT / relative
 
 
 @dataclass(frozen=True)
-class DetectionSettings:
-    """YOLO detection configuration."""
+class ControllerSettings:
+    """Traffic-light control strategy parameters."""
 
-    model_name: str = "yolov8n.pt"
-    confidence: float = 0.40
-    classes: tuple[str, ...] = ("car", "truck", "bus", "motorcycle", "person")
-
-
-@dataclass(frozen=True)
-class TrackingSettings:
-    """Object tracking and counting configuration."""
-
-    count_interval_seconds: int = 5
-    counting_line: Any | None = None
-
-
-@dataclass(frozen=True)
-class ArduinoSettings:
-    """Serial communication with the Arduino signal timer."""
-
-    port: str = "COM3"
-    baud_rate: int = 9600
-    reconnect_delay_seconds: float = 2.0
-    mock_enabled: bool = True
+    default: str = "fixed"
+    min_green_seconds: int = 8
+    max_green_seconds: int = 60
+    queue_switch_margin: int = 0
+    emergency_priority: bool = True
 
 
 @dataclass(frozen=True)
@@ -76,15 +78,19 @@ class DatabaseSettings:
 class AggregationSettings:
     """Time-window aggregation for feature engineering."""
 
-    window_seconds: int = 10
+    window_seconds: int = 60
+    queue_capacity: float = 10.0
+    wait_capacity_seconds: float = 15.0
 
 
 @dataclass(frozen=True)
 class MLSettings:
-    """Machine learning inference defaults."""
+    """Machine learning file locations."""
 
     model_path: str = "models/congestion_model.joblib"
-    prediction_interval_seconds: int = 60
+    demand_model_path: str = "models/demand_model.joblib"
+    metrics_path: str = "models/metrics.json"
+    dataset_path: str = "data/dataset.csv"
 
 
 @dataclass(frozen=True)
@@ -99,10 +105,8 @@ class Settings:
     """Root settings object shared across all modules."""
 
     app: AppSettings = field(default_factory=AppSettings)
-    camera: CameraSettings = field(default_factory=CameraSettings)
-    detection: DetectionSettings = field(default_factory=DetectionSettings)
-    tracking: TrackingSettings = field(default_factory=TrackingSettings)
-    arduino: ArduinoSettings = field(default_factory=ArduinoSettings)
+    simulation: SimulationSettings = field(default_factory=SimulationSettings)
+    controller: ControllerSettings = field(default_factory=ControllerSettings)
     database: DatabaseSettings = field(default_factory=DatabaseSettings)
     aggregation: AggregationSettings = field(default_factory=AggregationSettings)
     ml: MLSettings = field(default_factory=MLSettings)
@@ -113,17 +117,7 @@ def _as_bool(value: str | bool) -> bool:
     """Convert common truthy/falsey string forms to bool."""
     if isinstance(value, bool):
         return value
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _as_camera_source(value: str | int) -> int | str:
-    """Parse camera source as an int index when possible, else keep as path string."""
-    if isinstance(value, int):
-        return value
-    text = str(value).strip()
-    if text.isdigit():
-        return int(text)
-    return text
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -139,15 +133,17 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 def _build_settings(raw: dict[str, Any]) -> Settings:
     """Map a raw YAML dictionary into typed Settings dataclasses."""
-    app_raw = raw.get("app", {})
-    camera_raw = raw.get("camera", {})
-    detection_raw = raw.get("detection", {})
-    tracking_raw = raw.get("tracking", {})
-    arduino_raw = raw.get("arduino", {})
-    database_raw = raw.get("database", {})
-    aggregation_raw = raw.get("aggregation", {})
-    ml_raw = raw.get("ml", {})
-    dashboard_raw = raw.get("dashboard", {})
+    app_raw = raw.get("app", {}) or {}
+    sim_raw = raw.get("simulation", {}) or {}
+    ctrl_raw = raw.get("controller", {}) or {}
+    db_raw = raw.get("database", {}) or {}
+    agg_raw = raw.get("aggregation", {}) or {}
+    ml_raw = raw.get("ml", {}) or {}
+    dash_raw = raw.get("dashboard", {}) or {}
+
+    sim_default = SimulationSettings()
+    green_raw = sim_raw.get("green_phases") or sim_default.green_phases
+    green_phases = {int(k): tuple(v) for k, v in green_raw.items()}
 
     return Settings(
         app=AppSettings(
@@ -156,101 +152,84 @@ def _build_settings(raw: dict[str, Any]) -> Settings:
             log_level=str(app_raw.get("log_level", AppSettings.log_level)),
             log_dir=str(app_raw.get("log_dir", AppSettings.log_dir)),
         ),
-        camera=CameraSettings(
-            source=_as_camera_source(camera_raw.get("source", CameraSettings.source)),
-            width=int(camera_raw.get("width", CameraSettings.width)),
-            height=int(camera_raw.get("height", CameraSettings.height)),
-            fps_target=int(camera_raw.get("fps_target", CameraSettings.fps_target)),
-            frame_skip=int(camera_raw.get("frame_skip", CameraSettings.frame_skip)),
-        ),
-        detection=DetectionSettings(
-            model_name=str(detection_raw.get("model_name", DetectionSettings.model_name)),
-            confidence=float(detection_raw.get("confidence", DetectionSettings.confidence)),
-            classes=tuple(detection_raw.get("classes", list(DetectionSettings.classes))),
-        ),
-        tracking=TrackingSettings(
-            count_interval_seconds=int(
-                tracking_raw.get(
-                    "count_interval_seconds",
-                    TrackingSettings.count_interval_seconds,
-                )
+        simulation=SimulationSettings(
+            network_file=str(sim_raw.get("network_file", sim_default.network_file)),
+            additional_files=tuple(
+                sim_raw.get("additional_files", sim_default.additional_files)
             ),
-            counting_line=tracking_raw.get("counting_line"),
+            routes_dir=str(sim_raw.get("routes_dir", sim_default.routes_dir)),
+            output_dir=str(sim_raw.get("output_dir", sim_default.output_dir)),
+            tls_id=str(sim_raw.get("tls_id", sim_default.tls_id)),
+            approaches=dict(sim_raw.get("approaches") or sim_default.approaches),
+            green_phases=green_phases,
+            yellow_seconds=int(sim_raw.get("yellow_seconds", sim_default.yellow_seconds)),
+            step_length=float(sim_raw.get("step_length", sim_default.step_length)),
+            start_date=str(sim_raw.get("start_date", sim_default.start_date)),
+            seed=int(sim_raw.get("seed", sim_default.seed)),
+            gui=_as_bool(sim_raw.get("gui", sim_default.gui)),
         ),
-        arduino=ArduinoSettings(
-            port=str(arduino_raw.get("port", ArduinoSettings.port)),
-            baud_rate=int(arduino_raw.get("baud_rate", ArduinoSettings.baud_rate)),
-            reconnect_delay_seconds=float(
-                arduino_raw.get(
-                    "reconnect_delay_seconds",
-                    ArduinoSettings.reconnect_delay_seconds,
-                )
+        controller=ControllerSettings(
+            default=str(ctrl_raw.get("default", ControllerSettings.default)),
+            min_green_seconds=int(
+                ctrl_raw.get("min_green_seconds", ControllerSettings.min_green_seconds)
             ),
-            mock_enabled=_as_bool(
-                arduino_raw.get("mock_enabled", ArduinoSettings.mock_enabled)
+            max_green_seconds=int(
+                ctrl_raw.get("max_green_seconds", ControllerSettings.max_green_seconds)
+            ),
+            queue_switch_margin=int(
+                ctrl_raw.get("queue_switch_margin", ControllerSettings.queue_switch_margin)
+            ),
+            emergency_priority=_as_bool(
+                ctrl_raw.get("emergency_priority", ControllerSettings.emergency_priority)
             ),
         ),
         database=DatabaseSettings(
-            uri=str(database_raw.get("uri", DatabaseSettings.uri)),
-            name=str(database_raw.get("name", DatabaseSettings.name)),
+            uri=str(db_raw.get("uri", DatabaseSettings.uri)),
+            name=str(db_raw.get("name", DatabaseSettings.name)),
         ),
         aggregation=AggregationSettings(
-            window_seconds=int(
-                aggregation_raw.get("window_seconds", AggregationSettings.window_seconds)
+            window_seconds=int(agg_raw.get("window_seconds", AggregationSettings.window_seconds)),
+            queue_capacity=float(agg_raw.get("queue_capacity", AggregationSettings.queue_capacity)),
+            wait_capacity_seconds=float(
+                agg_raw.get("wait_capacity_seconds", AggregationSettings.wait_capacity_seconds)
             ),
         ),
         ml=MLSettings(
             model_path=str(ml_raw.get("model_path", MLSettings.model_path)),
-            prediction_interval_seconds=int(
-                ml_raw.get(
-                    "prediction_interval_seconds",
-                    MLSettings.prediction_interval_seconds,
-                )
-            ),
+            demand_model_path=str(ml_raw.get("demand_model_path", MLSettings.demand_model_path)),
+            metrics_path=str(ml_raw.get("metrics_path", MLSettings.metrics_path)),
+            dataset_path=str(ml_raw.get("dataset_path", MLSettings.dataset_path)),
         ),
         dashboard=DashboardSettings(
-            refresh_seconds=int(
-                dashboard_raw.get("refresh_seconds", DashboardSettings.refresh_seconds)
-            ),
+            refresh_seconds=int(dash_raw.get("refresh_seconds", DashboardSettings.refresh_seconds)),
         ),
     )
 
 
 def _apply_env_overrides(settings: Settings) -> Settings:
     """Override YAML values with environment variables when present."""
-    return Settings(
-        app=AppSettings(
-            name=settings.app.name,
+    from dataclasses import replace
+
+    return replace(
+        settings,
+        app=replace(
+            settings.app,
             environment=os.getenv("APP_ENV", settings.app.environment),
             log_level=os.getenv("LOG_LEVEL", settings.app.log_level),
-            log_dir=settings.app.log_dir,
         ),
-        camera=CameraSettings(
-            source=_as_camera_source(
-                os.getenv("CAMERA_SOURCE", str(settings.camera.source))
-            ),
-            width=settings.camera.width,
-            height=settings.camera.height,
-            fps_target=settings.camera.fps_target,
-            frame_skip=settings.camera.frame_skip,
+        simulation=replace(
+            settings.simulation,
+            gui=_as_bool(os.getenv("SUMO_GUI", str(settings.simulation.gui))),
+            seed=int(os.getenv("SIM_SEED", settings.simulation.seed)),
         ),
-        detection=settings.detection,
-        tracking=settings.tracking,
-        arduino=ArduinoSettings(
-            port=os.getenv("ARDUINO_PORT", settings.arduino.port),
-            baud_rate=int(os.getenv("ARDUINO_BAUD_RATE", settings.arduino.baud_rate)),
-            reconnect_delay_seconds=settings.arduino.reconnect_delay_seconds,
-            mock_enabled=_as_bool(
-                os.getenv("ARDUINO_MOCK_ENABLED", str(settings.arduino.mock_enabled))
-            ),
+        controller=replace(
+            settings.controller,
+            default=os.getenv("TRAFFIC_CONTROLLER", settings.controller.default),
         ),
         database=DatabaseSettings(
             uri=os.getenv("MONGO_URI", settings.database.uri),
             name=os.getenv("MONGO_DB_NAME", settings.database.name),
         ),
-        aggregation=settings.aggregation,
-        ml=settings.ml,
-        dashboard=settings.dashboard,
     )
 
 
@@ -265,9 +244,6 @@ def load_settings(
     Args:
         settings_path: Optional path to a YAML settings file.
         env_file: Optional path to a dotenv file. Defaults to project `.env`.
-
-    Returns:
-        Immutable Settings instance.
     """
     dotenv_path = Path(env_file) if env_file else PROJECT_ROOT / ".env"
     load_dotenv(dotenv_path, override=False)

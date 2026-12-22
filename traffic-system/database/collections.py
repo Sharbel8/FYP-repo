@@ -7,6 +7,7 @@ SIGNAL_STATES = "signal_states"
 AGGREGATES = "aggregates"
 PREDICTIONS = "predictions"
 SYSTEM_HEALTH = "system_health"
+SIMULATION_RUNS = "simulation_runs"
 
 ALL_COLLECTIONS: tuple[str, ...] = (
     DETECTIONS,
@@ -14,4 +15,5 @@ ALL_COLLECTIONS: tuple[str, ...] = (
     AGGREGATES,
     PREDICTIONS,
     SYSTEM_HEALTH,
+    SIMULATION_RUNS,
 )

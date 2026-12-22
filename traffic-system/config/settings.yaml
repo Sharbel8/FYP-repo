@@ -7,53 +7,58 @@ app:
   log_level: INFO
   log_dir: logs
 
-camera:
-  # 0 = default webcam; or a path like "data/sample_traffic.mp4"
-  source: 0
-  width: 1280
-  height: 720
-  fps_target: 15
-  frame_skip: 1
+simulation:
+  # Files live in simulation/network/ (paths are relative to the project root)
+  network_file: simulation/network/intersection.net.xml
+  additional_files:
+    - simulation/network/vtypes.add.xml
+    - simulation/network/tls_programs.add.xml
+  routes_dir: data/routes
+  output_dir: data/output
+  tls_id: C
+  # Approach name -> incoming edge id
+  approaches:
+    N: N_in
+    S: S_in
+    E: E_in
+    W: W_in
+  # Which green phase serves which approaches (phase index in tls_programs.add.xml)
+  green_phases:
+    0: [N, S]
+    2: [E, W]
+  yellow_seconds: 3
+  step_length: 1.0
+  # Simulated calendar start (gives every record a realistic timestamp)
+  start_date: "2026-01-05"
+  seed: 42
 
-detection:
-  model_name: yolov8n.pt
-  confidence: 0.40
-  # COCO class names used by YOLOv8
-  classes:
-    - car
-    - truck
-    - bus
-    - motorcycle
-    - person
-
-tracking:
-  count_interval_seconds: 5
-  # Lane / counting line coordinates are calibrated after camera mount
-  counting_line: null
-
-arduino:
-  port: COM3
-  baud_rate: 9600
-  reconnect_delay_seconds: 2.0
-  # Software-first: mock serial until hardware arrives
-  mock_enabled: true
-  publish_interval_seconds: 1.0
-  mock_phases:
-    RED: 30
-    YELLOW: 3
-    GREEN: 25
+controller:
+  # fixed | actuated | adaptive | ml
+  default: fixed
+  min_green_seconds: 8
+  max_green_seconds: 60
+  # Switch early when the waiting side has this many more queued vehicles
+  queue_switch_margin: 0
+  # Smart lights (adaptive, ml) give ambulances green early
+  emergency_priority: true
 
 database:
   uri: mongodb://localhost:27017
   name: traffic_system
 
 aggregation:
-  window_seconds: 10
-  density_capacity: 20
+  # One record per approach every window_seconds of simulated time
+  window_seconds: 60
+  # Average queue (stopped vehicles) treated as "full" when scoring congestion
+  queue_capacity: 10
+  # Average waiting time (s) treated as "full" when scoring congestion
+  wait_capacity_seconds: 15
 
 ml:
   model_path: models/congestion_model.joblib
-  prediction_interval_seconds: 60
+  demand_model_path: models/demand_model.joblib
+  metrics_path: models/metrics.json
+  dataset_path: data/dataset.csv
 
 dashboard:
   refresh_seconds: 5
