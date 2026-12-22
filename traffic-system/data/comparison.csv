@@ -1,0 +1,33 @@
+scenario,title,controller,base_controller,emergency_priority,avg_waiting_time_s,avg_time_loss_s,avg_travel_time_s,p95_waiting_time_s,avg_queue,max_queue,high_congestion_share,vehicles_completed,emergency_vehicles_completed,emergency_avg_waiting_time_s,emergency_avg_time_loss_s,preemptions,waiting_vs_fixed_pct
+weekday,Normal weekday (24 h),fixed,fixed,False,38.83,61.97,100.42,80.0,3.467,53.0,0.1127,31475,21,12.05,23.93,,0.0
+weekday,Normal weekday (24 h),actuated,actuated,False,13.94,23.55,62.0,48.0,1.21,65.0,0.0609,31475,21,5.9,14.48,,-64.1
+weekday,Normal weekday (24 h),adaptive+priority,adaptive,True,15.02,24.2,62.65,56.0,1.305,64.0,0.047,31475,21,0.43,4.83,20,-61.3
+weekday,Normal weekday (24 h),ml+priority,ml,True,15.97,25.43,63.88,64.0,1.394,63.0,0.0701,31475,21,1.24,6.76,20,-58.9
+rush_hour,Morning rush hour,fixed,fixed,False,34.41,55.51,93.95,109.0,5.607,53.0,0.2306,7246,,,,,0.0
+rush_hour,Morning rush hour,actuated,actuated,False,12.6,21.67,60.12,52.0,1.971,27.0,0.0944,7249,,,,,-63.4
+rush_hour,Morning rush hour,adaptive+priority,adaptive,True,10.76,19.49,57.94,42.0,1.682,18.0,0.0208,7245,,,,0,-68.7
+rush_hour,Morning rush hour,ml+priority,ml,True,11.98,20.85,59.29,47.0,1.878,18.0,0.0569,7247,,,,0,-65.2
+sunday,Busy Sunday (24 h),fixed,fixed,False,77.7,120.83,159.3,567.0,9.045,55.0,0.2712,40597,21,25.9,49.18,,0.0
+sunday,Busy Sunday (24 h),actuated,actuated,False,51.42,73.96,112.42,141.0,5.938,68.0,0.276,40882,21,14.76,25.37,,-33.8
+sunday,Busy Sunday (24 h),adaptive+priority,adaptive,True,58.96,86.94,125.41,316.0,6.827,67.0,0.3128,40882,21,15.62,25.29,20,-24.1
+sunday,Busy Sunday (24 h),ml+priority,ml,True,49.9,74.0,112.47,222.0,5.766,67.0,0.2785,40883,21,3.0,12.9,20,-35.8
+ambulance,Ambulances in rush hour,fixed,fixed,False,34.14,55.06,93.5,125.0,5.566,52.0,0.2347,7247,20,10.0,20.16,,0.0
+ambulance,Ambulances in rush hour,fixed+priority,fixed,True,32.45,53.3,91.74,123.0,5.281,54.0,0.2375,7247,20,0.45,7.05,18,-5.0
+ambulance,Ambulances in rush hour,actuated,actuated,False,14.6,24.35,62.79,56.0,2.293,35.0,0.1444,7248,20,5.65,13.95,,-57.2
+ambulance,Ambulances in rush hour,actuated+priority,actuated,True,12.82,21.99,60.44,51.0,2.001,27.0,0.0917,7250,20,0.3,6.19,18,-62.4
+ambulance,Ambulances in rush hour,adaptive,adaptive,False,10.6,19.07,57.51,42.0,1.66,18.0,0.025,7246,20,6.9,16.87,,-69.0
+ambulance,Ambulances in rush hour,adaptive+priority,adaptive,True,12.05,21.14,59.58,47.0,1.891,21.0,0.0569,7246,20,0.25,5.7,18,-64.7
+ambulance,Ambulances in rush hour,ml,ml,False,11.73,20.4,58.84,45.0,1.851,16.0,0.0514,7247,20,8.7,18.21,,-65.6
+ambulance,Ambulances in rush hour,ml+priority,ml,True,12.17,21.02,59.46,49.0,1.92,22.0,0.0681,7247,20,0.3,5.28,18,-64.4
+accident,Accident blocks a lane,fixed,fixed,False,41.61,72.91,111.36,167.0,6.854,52.0,0.2722,7246,,,,,0.0
+accident,Accident blocks a lane,actuated,actuated,False,20.79,36.42,74.86,79.0,3.37,65.0,0.2181,7249,,,,,-50.0
+accident,Accident blocks a lane,adaptive+priority,adaptive,True,26.61,42.05,80.49,120.0,4.331,64.0,0.2278,7245,,,,0,-36.0
+accident,Accident blocks a lane,ml+priority,ml,True,13.23,22.87,61.31,51.0,2.131,20.0,0.075,7245,,,,0,-68.2
+event_surge,Event ends: traffic surge,fixed,fixed,False,28.45,46.79,85.23,105.0,4.564,50.0,0.2264,7169,,,,,0.0
+event_surge,Event ends: traffic surge,actuated,actuated,False,14.99,24.59,63.04,55.0,2.337,27.0,0.1375,7168,,,,,-47.3
+event_surge,Event ends: traffic surge,adaptive+priority,adaptive,True,11.21,20.53,58.98,40.0,1.753,20.0,0.0222,7167,,,,0,-60.6
+event_surge,Event ends: traffic surge,ml+priority,ml,True,11.97,21.23,59.67,43.0,1.871,20.0,0.0361,7170,,,,0,-57.9
+rain,Rainy rush hour,fixed,fixed,False,42.08,115.18,160.91,199.0,6.511,30.0,0.4222,6819,,,,,0.0
+rain,Rainy rush hour,actuated,actuated,False,63.16,117.72,163.48,374.0,10.213,51.0,0.6236,7170,,,,,50.1
+rain,Rainy rush hour,adaptive+priority,adaptive,True,74.51,139.63,185.38,395.0,12.186,48.0,0.7444,7240,,,,0,77.1
+rain,Rainy rush hour,ml+priority,ml,True,77.85,143.86,189.6,405.0,12.744,49.0,0.7694,7242,,,,0,85.0

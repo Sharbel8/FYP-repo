@@ -1,87 +1,92 @@
-"""
-Smart Traffic Light System — Final Year Project
+# Smart Traffic Light Management System (SUMO + Machine Learning)
 
-Hybrid hardware–software traffic monitoring: computer vision, Arduino signal
-timing, MongoDB storage, ML congestion prediction, and a Streamlit dashboard.
+Final Year Project. A software-only system that simulates a 4-way signalised
+intersection in **SUMO**, records exact traffic data into **MongoDB**, learns
+traffic patterns with **machine learning**, and uses them to run a **smarter
+traffic light**, all shown on a **Streamlit dashboard**.
 
-## Current status
+> Hardware (camera, Arduino, LDR sensors) was removed from scope. The SUMO
+> simulator now provides the data, with exact ground truth for every vehicle.
+> Real-world deployment with a camera is listed as future work.
 
-**Steps 8–9 complete:** ML congestion prediction + read-only Streamlit dashboard.
+## What the project delivers
 
-**Steps 4–5 complete:** YOLO detection plus tracking and line-crossing counts.
-
-**Steps 1–3 complete:** scaffold, MongoDB, camera capture.
-
-## Quick start
-
-```bash
-cd traffic-system
-python -m venv .venv
-
-# Windows (if Activate.ps1 is blocked, call python.exe directly)
-.venv\\Scripts\\activate
-
-pip install -r requirements.txt
-copy .env.example .env
-
-pytest -q
-```
-
-### Smoke tests
-
-```bash
-python scripts/smoke_step1.py
-python scripts/smoke_step2.py          # needs MongoDB
-python scripts/smoke_step3.py          # webcam / video
-python scripts/smoke_step4.py          # YOLO detection
-python scripts/smoke_step5.py          # tracking / counting
-python scripts/smoke_step6.py          # mock Arduino → MongoDB
-python scripts/smoke_step7.py          # features → aggregates
-python scripts/smoke_step8.py          # aggregates → ML prediction (needs 8+ windows)
-python scripts/smoke_step9.py          # dashboard MongoDB read check
-```
-
-Run the dashboard with:
-
-```bash
-streamlit run dashboard/app.py
-```
+| Goal | How it is done |
+|------|----------------|
+| Vehicle counting | Every vehicle arriving on each approach (N/S/E/W) is counted per minute, by type (car, truck, bus, motorcycle) |
+| Signal duration monitoring | Green/red seconds per approach per minute, phase, light state |
+| Traffic pattern analysis | 14 simulated days: rush hours, quiet nights, quieter Saturdays, busy Sundays, plus ambulances, accidents, event surges and rainy days |
+| Congestion measurement | Queue length, waiting time, road occupancy → congestion score → low / medium / high |
+| ML prediction | Random Forest predicts next-minute congestion (classification) and next-minute arrivals (regression), tested on unseen days against a baseline |
+| Smart traffic light | 4 controllers compared on identical traffic: fixed-time, SUMO actuated, our adaptive, our ML-assisted; ambulance priority |
+| Scenarios | Weekday, rush hour, busy Sunday, ambulances, accident, event surge, rain (`simulation/scenarios.py`) |
+| Dashboard | Live intersection view, patterns, ML results, controller comparison |
 
 ## Folder overview
 
 | Folder | Role |
 |--------|------|
-| `config/` | YAML + env settings |
-| `utils/` | Logging and shared helpers |
-| `database/` | MongoDB |
-| `camera/` | Video capture |
-| `detection/` | YOLO detection |
-| `tracking/` | Tracking & counting |
-| `arduino/` | Serial / LDR light timing (mock first) |
-| `preprocessing/` | Features & cleaning |
-| `ml/` | Model training & inference |
-| `models/` | Saved model files |
-| `dashboard/` | Streamlit UI |
-| `tests/` | Automated tests |
+| `simulation/network/` | SUMO intersection (`intersection.net.xml`), vehicle types, traffic-light programs |
+| `simulation/` | Demand generator, TraCI data collector, controllers, runner |
+| `preprocessing/` | Feature engineering (congestion score and labels) |
+| `ml/` | Dataset building, training, live prediction |
+| `database/` | MongoDB repositories |
+| `dashboard/` | Streamlit app |
+| `config/` | `settings.yaml` + `.env` overrides |
+| `scripts/` | Command-line entry points (below) |
+| `tests/` | Automated tests (`pytest`) |
+| `data/`, `models/` | Generated datasets, results and trained models |
 
-## Configuration
+## Setup (Windows)
 
-- Defaults: `config/settings.yaml`
-- Local overrides: `.env` (see `.env.example`)
-- Access in code: `from config import get_settings`
-- Keep `ARDUINO_MOCK_ENABLED=true` until hardware is connected
+1. Install **SUMO 1.28** (`sumo-win64-1.28.0.msi`). The installer sets `SUMO_HOME`. Check in a new terminal: `echo %SUMO_HOME%`
+2. Install **MongoDB Community** and make sure it is running.
+3. In `traffic-system/`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env
+.\.venv\Scripts\python.exe -m pytest
+```
+
+(On Windows, `.\.venv\Scripts\python.exe` replaces `python` in every command below.)
+
+## Run the pipeline
+
+```bash
+python scripts/check_mongo.py               # 0. MongoDB OK?
+python scripts/generate_dataset.py          # 1. simulate 14 days -> data/dataset.csv + MongoDB  (~10 min)
+python scripts/train_models.py              # 2. train both ML models -> models/
+python scripts/compare_controllers.py       # 3. all 7 scenarios x 4 lights (~20 min)
+python scripts/compare_controllers.py --scenario ambulance          # one scenario
+streamlit run dashboard/app.py              # 4. dashboard
+```
+
+### Jury demo
+
+```bash
+# terminal 1
+streamlit run dashboard/app.py
+# terminal 2: SUMO-GUI opens; the dashboard's Live tab updates every few seconds
+python scripts/run_live_demo.py --controller ml --start-hour 7
+```
+
+### Useful options
+
+- `generate_dataset.py --days 28 --scale 1.1 --gui --no-mongo`
+- `train_models.py --model xgboost` (or `lightgbm`, `random_forest`)
+- `compare_controllers.py --scenario rush_hour --scale 1.2` (20% more traffic) `--seed 7`
+- `generate_dataset.py --no-events` (plain traffic, no ambulances/accidents/surges/rain)
+- Open `simulation/network/intersection.net.xml` in **NetEdit** to view or edit the intersection.
 
 ## Database collections
 
-| Collection | Purpose |
+| Collection | Content |
 |------------|---------|
-| `detections` | Periodic vehicle / pedestrian counts |
-| `signal_states` | R/Y/G phase timings |
-| `aggregates` | Windowed features for ML / charts |
-| `predictions` | Model outputs |
-| `system_health` | Worker heartbeats |
-
-## Next step
-
-**Step 8 — `ml/`:** train and run congestion prediction models.
-"""
+| `detections` | Vehicles per approach per minute, by type |
+| `signal_states` | Light state, phase, green/red seconds per approach per minute |
+| `aggregates` | Full feature record per approach per minute (ML input) |
+| `predictions` | Next-minute congestion + arrivals forecast per approach |
+| `simulation_runs` | One summary per run (waiting time, queue, ...) for comparisons |
+| `system_health` | Live heartbeat of the running simulation |

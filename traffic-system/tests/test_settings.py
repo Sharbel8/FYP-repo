@@ -2,50 +2,47 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 
 from config.settings import get_settings, load_settings
 
-
 SETTINGS_PATH = Path(__file__).resolve().parent.parent / "config" / "settings.yaml"
 
 
 def test_load_settings_from_yaml() -> None:
-    """Settings YAML should load into typed dataclasses."""
     settings = load_settings(SETTINGS_PATH)
     assert settings.app.name == "Smart Traffic Light System"
-    assert settings.detection.model_name == "yolov8n.pt"
-    assert "car" in settings.detection.classes
-    assert settings.arduino.mock_enabled is True
+    assert settings.simulation.tls_id == "C"
+    assert settings.simulation.approaches == {"N": "N_in", "S": "S_in", "E": "E_in", "W": "W_in"}
+    assert settings.simulation.green_phases == {0: ("N", "S"), 2: ("E", "W")}
+    assert settings.aggregation.window_seconds == 60
+    assert settings.controller.default == "fixed"
 
 
-def test_env_overrides_database_and_arduino(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Environment variables should override YAML defaults."""
+def test_network_files_exist() -> None:
+    settings = load_settings(SETTINGS_PATH)
+    assert settings.simulation.path(settings.simulation.network_file).exists()
+    for extra in settings.simulation.additional_files:
+        assert settings.simulation.path(extra).exists()
+
+
+def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MONGO_URI", "mongodb://localhost:27018")
     monkeypatch.setenv("MONGO_DB_NAME", "traffic_test")
-    monkeypatch.setenv("ARDUINO_PORT", "COM9")
-    monkeypatch.setenv("ARDUINO_MOCK_ENABLED", "false")
-    monkeypatch.setenv("CAMERA_SOURCE", "1")
-
+    monkeypatch.setenv("TRAFFIC_CONTROLLER", "adaptive")
+    monkeypatch.setenv("SUMO_GUI", "true")
     get_settings.cache_clear()
     settings = load_settings(SETTINGS_PATH)
-
     assert settings.database.uri == "mongodb://localhost:27018"
     assert settings.database.name == "traffic_test"
-    assert settings.arduino.port == "COM9"
-    assert settings.arduino.mock_enabled is False
-    assert settings.camera.source == 1
-
+    assert settings.controller.default == "adaptive"
+    assert settings.simulation.gui is True
     get_settings.cache_clear()
 
 
 def test_get_settings_is_cached() -> None:
-    """get_settings should return the same cached instance."""
     get_settings.cache_clear()
-    first = get_settings()
-    second = get_settings()
-    assert first is second
+    assert get_settings() is get_settings()
     get_settings.cache_clear()

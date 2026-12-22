@@ -35,3 +35,8 @@ Thumbs.db
 # YOLO downloads
 *.pt
 runs/
+
+# Simulation outputs (regenerate with the scripts)
+data/output/
+data/routes/
+models/*.joblib

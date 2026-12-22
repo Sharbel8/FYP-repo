@@ -1,0 +1,91 @@
+{
+  "model_version": "random_forest-20261219T143441Z",
+  "trained_at": "2026-12-19T14:34:41.484062+00:00",
+  "train_rows": 69108,
+  "test_rows": 11520,
+  "test_days": [
+    "2026-01-09",
+    "2026-01-14"
+  ],
+  "congestion": {
+    "labels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "accuracy": 0.893,
+    "macro_f1": 0.7568,
+    "baseline_accuracy": 0.8201,
+    "baseline_macro_f1": 0.7082,
+    "confusion_matrix": [
+      [
+        8825,
+        109,
+        0
+      ],
+      [
+        1040,
+        359,
+        29
+      ],
+      [
+        2,
+        53,
+        1103
+      ]
+    ],
+    "class_counts_test": {
+      "low": 8934,
+      "medium": 1428,
+      "high": 1158
+    },
+    "top_features": [
+      [
+        "avg_queue",
+        0.1793
+      ],
+      [
+        "congestion_score",
+        0.1544
+      ],
+      [
+        "occupancy",
+        0.139
+      ],
+      [
+        "max_queue",
+        0.0762
+      ],
+      [
+        "congestion_score_lag1",
+        0.0699
+      ],
+      [
+        "vehicle_count",
+        0.0633
+      ],
+      [
+        "avg_queue_lag1",
+        0.0546
+      ],
+      [
+        "avg_queue_lag2",
+        0.0477
+      ],
+      [
+        "congestion_score_lag2",
+        0.0434
+      ],
+      [
+        "vehicle_count_avg5",
+        0.0427
+      ]
+    ]
+  },
+  "demand": {
+    "mae": 1.67,
+    "rmse": 2.31,
+    "r2": 0.7498,
+    "baseline_mae": 2.19
+  }
+}

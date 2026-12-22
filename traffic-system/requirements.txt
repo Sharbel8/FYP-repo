@@ -1,17 +1,17 @@
-# Core (Step 1+)
+# Core
 python-dotenv>=1.0.1,<2.0.0
 PyYAML>=6.0.2,<7.0.0
 pytest>=8.3.0,<10.0.0
 
-# Database (Step 2+)
+# Database
 pymongo>=4.10.0,<5.0.0
 mongomock>=4.3.0,<5.0.0
 
-# Computer vision (Step 3+)
-opencv-python>=4.10.0,<5.0.0
-ultralytics>=8.3.0,<9.0.0
+# SUMO Python interface (matches the SUMO 1.28 desktop install; SUMO itself comes from the .msi)
+traci==1.28.0
+sumolib==1.28.0
 
-# Data / ML (later steps)
+# Data / ML
 numpy>=2.1.0,<3.0.0
 pandas>=2.2.0,<3.0.0
 scikit-learn>=1.5.0,<2.0.0
@@ -19,9 +19,6 @@ xgboost>=2.1.0,<3.0.0
 lightgbm>=4.5.0,<5.0.0
 joblib>=1.4.0,<2.0.0
 
-# Hardware serial (Arduino step)
-pyserial>=3.5,<4.0.0
-
-# Dashboard (later)
-streamlit>=1.39.0,<2.0.0
+# Dashboard
+streamlit>=1.50.0,<2.0.0
 plotly>=5.24.0,<6.0.0

@@ -1,72 +1,53 @@
-"""Unit tests for preprocessing features and aggregator."""
+"""Tests for feature engineering and signal-state parsing."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import pytest
 
-from mongomock import MongoClient as MockMongoClient
-
-from database import (
-    AggregateRepository,
-    DetectionRepository,
-    SignalStateRepository,
-    ensure_indexes,
-)
-from preprocessing import FeatureAggregator, compute_features
+from preprocessing import compute_features, congestion_from
+from simulation.collector import classify_states
 
 
-def test_compute_features_labels() -> None:
-    low = compute_features(vehicle_count=1, window_seconds=10, red_duration_s=5)
-    assert low.congestion_label == "low"
-    assert low.flow_rate_per_min == 6.0
-
-    high = compute_features(
-        vehicle_count=18,
-        window_seconds=10,
-        red_duration_s=40,
-        density_capacity=20,
-    )
-    assert high.congestion_label in {"medium", "high"}
-    assert 0.0 <= high.congestion_score <= 1.0
-    assert high.waiting_time_proxy > 0
+def test_free_flow_is_low() -> None:
+    f = compute_features(vehicle_count=3, window_seconds=60, avg_queue=0.2, avg_waiting_time_s=1.0)
+    assert f.congestion_label == "low"
+    assert f.flow_rate_per_min == 3.0
 
 
-def test_feature_aggregator_persists_window() -> None:
-    db = MockMongoClient()["traffic_test"]
-    ensure_indexes(db)
-    detections = DetectionRepository(db)
-    signals = SignalStateRepository(db)
-    aggregates = AggregateRepository(db)
+def test_long_queue_is_high() -> None:
+    f = compute_features(vehicle_count=12, avg_queue=15, avg_waiting_time_s=20, occupancy=0.35)
+    assert f.congestion_label == "high"
+    assert f.congestion_score == 1.0
 
-    now = datetime.now(timezone.utc)
-    detections.insert_counts(
-        timestamp=now - timedelta(seconds=3),
-        counts={"car": 4, "bus": 1, "person": 2},
-        lane_id="default",
-        source="test",
-    )
-    signals.insert_state(
-        state="RED",
-        elapsed_s=10,
-        durations={"RED": 35, "YELLOW": 3, "GREEN": 25},
-        timestamp=now - timedelta(seconds=1),
-        source="mock",
-    )
 
-    aggregator = FeatureAggregator(
-        detections,
-        signals,
-        aggregates,
-        window_seconds=10,
-        lane_id="default",
-    )
-    doc_id = aggregator.persist_window(window_end=now)
-    assert doc_id
+def test_medium_band() -> None:
+    score, label = congestion_from(avg_queue=4, avg_waiting_time_s=5, occupancy=0.05)
+    assert 0.2 <= score < 0.5 and label == "medium"
 
-    rows = aggregates.latest(limit=1)
-    assert len(rows) == 1
-    features = rows[0]["features"]
-    assert features["vehicle_count"] == 5
-    assert features["pedestrian_count"] == 2
-    assert features["congestion_label"] in {"low", "medium", "high"}
-    assert rows[0]["signal_state"] == "RED"
+
+def test_state_codes_and_time() -> None:
+    f = compute_features(vehicle_count=1, current_state="green", hour_of_day=8, minute_of_day=505,
+                         day_of_week=5, approach="E")
+    assert f.current_state_code == 2.0
+    assert f.minute_of_day == 505 and f.day_of_week == 5 and f.approach_code == 2.0
+
+
+def test_rejects_bad_window() -> None:
+    with pytest.raises(ValueError):
+        compute_features(vehicle_count=1, window_seconds=0)
+
+
+def test_classify_states() -> None:
+    links = ["N"] * 4 + ["E"] * 4 + ["S"] * 4 + ["W"] * 4
+    states = classify_states("GGGgrrrrGGGgrrrr", links, ["N", "S", "E", "W"])
+    assert states == {"N": "GREEN", "S": "GREEN", "E": "RED", "W": "RED"}
+    states = classify_states("rrrryyyyrrrryyyy", links, ["N", "S", "E", "W"])
+    assert states["E"] == "YELLOW" and states["N"] == "RED"
+
+
+def test_vehicle_class_mapping() -> None:
+    from simulation.collector import vehicle_class
+
+    assert vehicle_class("car") == "car"
+    assert vehicle_class("truck_rain") == "truck"
+    assert vehicle_class("ambulance") == "emergency"

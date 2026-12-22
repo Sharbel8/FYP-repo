@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Traffic-light programs for junction "C".
+  Signal string = one letter per link (16 links):
+    links 0-3  = North approach, 4-7 = East, 8-11 = South, 12-15 = West
+    G/g = green, y = yellow, r = red  (small g = green but must yield, e.g. left turns)
+  Phase 0 = North-South green, 1 = NS yellow, 2 = East-West green, 3 = EW yellow.
+-->
+<additional>
+    <!-- Baseline: classic fixed-time plan (what most real lights do): 60-second cycle,
+         27 s green + 3 s yellow for each direction. -->
+    <tlLogic id="C" type="static" programID="fixed" offset="0">
+        <phase duration="27" state="GGGgrrrrGGGgrrrr" name="NS_green"/>
+        <phase duration="3"  state="yyyyrrrryyyyrrrr" name="NS_yellow"/>
+        <phase duration="27" state="rrrrGGGgrrrrGGGg" name="EW_green"/>
+        <phase duration="3"  state="rrrryyyyrrrryyyy" name="EW_yellow"/>
+    </tlLogic>
+
+    <!-- SUMO's built-in vehicle-actuated control (gap-based), used as a second benchmark. -->
+    <tlLogic id="C" type="actuated" programID="actuated" offset="0">
+        <param key="max-gap" value="3.0"/>
+        <param key="detector-gap" value="2.0"/>
+        <param key="show-detectors" value="false"/>
+        <phase duration="30" minDur="10" maxDur="60" state="GGGgrrrrGGGgrrrr" name="NS_green"/>
+        <phase duration="3"  state="yyyyrrrryyyyrrrr" name="NS_yellow"/>
+        <phase duration="30" minDur="10" maxDur="60" state="rrrrGGGgrrrrGGGg" name="EW_green"/>
+        <phase duration="3"  state="rrrryyyyrrrryyyy" name="EW_yellow"/>
+    </tlLogic>
+</additional>

@@ -12,7 +12,7 @@ from database import collections
 
 
 class DetectionRepository(BaseRepository):
-    """Stores periodic vehicle/pedestrian count snapshots."""
+    """Stores per-approach vehicle counts (by class) for each window."""
 
     collection_name = collections.DETECTIONS
 
@@ -22,7 +22,7 @@ class DetectionRepository(BaseRepository):
         timestamp: datetime | None = None,
         counts: dict[str, int],
         lane_id: str = "default",
-        source: str = "vision",
+        source: str = "sumo",
         extra: dict[str, Any] | None = None,
     ) -> str:
         """
@@ -31,7 +31,7 @@ class DetectionRepository(BaseRepository):
         Args:
             timestamp: Observation time (UTC). Defaults to now.
             counts: Mapping of class name → count (e.g. ``{"car": 3}``).
-            lane_id: Logical lane or approach identifier.
+            lane_id: Approach identifier (N, S, E, W).
             source: Data origin label.
             extra: Optional additional fields.
 
@@ -62,7 +62,7 @@ class DetectionRepository(BaseRepository):
 
 
 class SignalStateRepository(BaseRepository):
-    """Stores traffic-light phase timings from Arduino (or mock)."""
+    """Stores traffic-light state and green/red time per approach."""
 
     collection_name = collections.SIGNAL_STATES
 
@@ -73,7 +73,8 @@ class SignalStateRepository(BaseRepository):
         elapsed_s: float,
         durations: dict[str, float] | None = None,
         timestamp: datetime | None = None,
-        source: str = "arduino",
+        source: str = "sumo",
+        lane_id: str = "default",
         extra: dict[str, Any] | None = None,
     ) -> str:
         """
@@ -84,7 +85,8 @@ class SignalStateRepository(BaseRepository):
             elapsed_s: Seconds spent in the current phase so far.
             durations: Optional cumulative/last full-phase durations.
             timestamp: Observation time (UTC).
-            source: ``arduino`` or ``mock``.
+            source: data origin (``sumo``).
+            lane_id: Approach identifier (N, S, E, W).
             extra: Optional additional fields.
         """
         document: dict[str, Any] = {
@@ -93,15 +95,17 @@ class SignalStateRepository(BaseRepository):
             "elapsed_s": float(elapsed_s),
             "durations": durations or {},
             "source": source,
+            "lane_id": lane_id,
         }
         if extra:
             document.update(extra)
         result = self.insert_one(document)
         return str(result.inserted_id)
 
-    def latest(self, *, limit: int = 20) -> list[dict[str, Any]]:
+    def latest(self, *, lane_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         """Return the most recent signal-state documents."""
-        return self.find_many({}, limit=limit, sort=[("timestamp", -1)])
+        query: dict[str, Any] = {} if lane_id is None else {"lane_id": lane_id}
+        return self.find_many(query, limit=limit, sort=[("timestamp", -1)])
 
 
 class AggregateRepository(BaseRepository):
@@ -166,9 +170,10 @@ class PredictionRepository(BaseRepository):
         result = self.insert_one(document)
         return str(result.inserted_id)
 
-    def latest(self, *, limit: int = 20) -> list[dict[str, Any]]:
+    def latest(self, *, lane_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         """Return the most recent predictions."""
-        return self.find_many({}, limit=limit, sort=[("timestamp", -1)])
+        query: dict[str, Any] = {} if lane_id is None else {"lane_id": lane_id}
+        return self.find_many(query, limit=limit, sort=[("timestamp", -1)])
 
 
 class SystemHealthRepository(BaseRepository):
@@ -188,9 +193,9 @@ class SystemHealthRepository(BaseRepository):
         Upsert the latest health record for a component.
 
         Args:
-            component: e.g. ``vision_worker``, ``arduino_worker``, ``dashboard``.
+            component: e.g. ``sumo_simulation``, ``dashboard``.
             status: e.g. ``ok``, ``degraded``, ``error``.
-            metrics: Optional numeric/string metrics (FPS, serial errors, …).
+            metrics: Optional numeric/string metrics (sim time, vehicles, …).
             message: Optional human-readable note.
         """
         payload = {
@@ -211,6 +216,24 @@ class SystemHealthRepository(BaseRepository):
         return self.find_many({}, limit=100, sort=[("component", 1)])
 
 
+class SimulationRunRepository(BaseRepository):
+    """Stores one summary document per simulation run (used to compare controllers)."""
+
+    collection_name = collections.SIMULATION_RUNS
+
+    def upsert_run(self, *, run_id: str, summary: dict[str, Any]) -> None:
+        """Create or update the summary for ``run_id``."""
+        self.update_one(
+            {"run_id": run_id},
+            {"$set": {"run_id": run_id, **summary}, "$setOnInsert": {"created_at": utc_now()}},
+            upsert=True,
+        )
+
+    def latest(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the most recent run summaries."""
+        return self.find_many({}, limit=limit, sort=[("updated_at", -1)])
+
+
 def build_repositories(database: Database) -> dict[str, BaseRepository]:
     """Construct the standard set of repositories for a database handle."""
     return {
@@ -219,4 +242,5 @@ def build_repositories(database: Database) -> dict[str, BaseRepository]:
         "aggregates": AggregateRepository(database),
         "predictions": PredictionRepository(database),
         "system_health": SystemHealthRepository(database),
+        "simulation_runs": SimulationRunRepository(database),
     }

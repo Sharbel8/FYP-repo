@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Vehicle classes. The ids match the old YOLO class names so the database schema stays the same. -->
+<additional>
+    <vTypeDistribution id="mixed">
+        <vType id="car"        vClass="passenger"  length="4.5"  maxSpeed="13.89" accel="2.6" decel="4.5" sigma="0.5" color="1,1,0"      probability="0.84"/>
+        <vType id="motorcycle" vClass="motorcycle" length="2.2"  maxSpeed="13.89" accel="3.5" decel="6.0" sigma="0.5" color="0,0.8,1"   probability="0.06"/>
+        <vType id="truck"      vClass="truck"      length="10.0" maxSpeed="11.11" accel="1.3" decel="4.0" sigma="0.5" color="0.6,0.3,0" probability="0.06"/>
+        <vType id="bus"        vClass="bus"        length="12.0" maxSpeed="11.11" accel="1.2" decel="4.0" sigma="0.5" color="1,0,0"     probability="0.04"/>
+    </vTypeDistribution>
+
+    <!-- Emergency vehicle. Smart lights give it priority (simulation/controllers.py). -->
+    <vType id="ambulance" vClass="emergency" guiShape="emergency" length="6.5" maxSpeed="19.44"
+           speedFactor="1.3" accel="2.6" decel="5.0" sigma="0.2" color="1,1,1"/>
+</additional>
