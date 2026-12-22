@@ -1,0 +1,109 @@
+{
+  "method": "K-Means on 15-minute intersection slots (features standardised)",
+  "features": [
+    "vehicles_per_min",
+    "avg_queue",
+    "avg_waiting_time_s",
+    "congested_share"
+  ],
+  "chosen_k": 4,
+  "silhouette_scores": {
+    "2": 0.6567,
+    "3": 0.5241,
+    "4": 0.5526,
+    "5": 0.4659,
+    "6": 0.4631
+  },
+  "slots": 1344,
+  "created_at": "2026-12-22T02:28:11.009041+00:00",
+  "clusters": [
+    {
+      "rank": 0,
+      "name": "Quiet",
+      "share_of_time": 0.3475,
+      "slots": 467,
+      "vehicles_per_min": 5.016,
+      "avg_queue": 0.151,
+      "avg_waiting_time_s": 1.378,
+      "congested_share": 0.054,
+      "typical_hours": "00-06h, 22-24h",
+      "most_common_day": "Sat",
+      "weekend_share": 0.304,
+      "slots_by_day": {
+        "Mon": 63,
+        "Tue": 67,
+        "Wed": 64,
+        "Thu": 67,
+        "Fri": 64,
+        "Sat": 80,
+        "Sun": 62
+      }
+    },
+    {
+      "rank": 1,
+      "name": "Normal flow",
+      "share_of_time": 0.3869,
+      "slots": 520,
+      "vehicles_per_min": 22.134,
+      "avg_queue": 0.783,
+      "avg_waiting_time_s": 2.463,
+      "congested_share": 0.126,
+      "typical_hours": "06-07h, 09-16h, 19-22h",
+      "most_common_day": "Sat",
+      "weekend_share": 0.238,
+      "slots_by_day": {
+        "Mon": 86,
+        "Tue": 58,
+        "Wed": 92,
+        "Thu": 75,
+        "Fri": 85,
+        "Sat": 100,
+        "Sun": 24
+      }
+    },
+    {
+      "rank": 2,
+      "name": "Busy",
+      "share_of_time": 0.1376,
+      "slots": 185,
+      "vehicles_per_min": 38.005,
+      "avg_queue": 4.786,
+      "avg_waiting_time_s": 3.397,
+      "congested_share": 0.525,
+      "typical_hours": "07-09h, 16-18h",
+      "most_common_day": "Thu",
+      "weekend_share": 0.135,
+      "slots_by_day": {
+        "Mon": 23,
+        "Tue": 43,
+        "Wed": 30,
+        "Thu": 45,
+        "Fri": 19,
+        "Sat": 12,
+        "Sun": 13
+      }
+    },
+    {
+      "rank": 3,
+      "name": "Heavy congestion",
+      "share_of_time": 0.128,
+      "slots": 172,
+      "vehicles_per_min": 43.391,
+      "avg_queue": 14.901,
+      "avg_waiting_time_s": 4.998,
+      "congested_share": 0.65,
+      "typical_hours": "17-18h",
+      "most_common_day": "Sun",
+      "weekend_share": 0.541,
+      "slots_by_day": {
+        "Mon": 20,
+        "Tue": 24,
+        "Wed": 6,
+        "Thu": 5,
+        "Fri": 24,
+        "Sat": 0,
+        "Sun": 93
+      }
+    }
+  ]
+}

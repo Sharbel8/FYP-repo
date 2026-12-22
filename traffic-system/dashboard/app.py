@@ -14,6 +14,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import pandas as pd  # noqa: E402
 import plotly.express as px  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from config import get_settings  # noqa: E402
@@ -160,6 +161,51 @@ with patterns_tab:
         right.plotly_chart(px.bar(green, x="hour_of_day", y="green_time_s", color="approach", barmode="group",
                                   title="Green time per minute (signal duration monitoring)",
                                   labels={"hour_of_day": "Hour", "green_time_s": "Green seconds / minute"}),
+                           width="stretch")
+
+    # ---- K-Means pattern discovery (unsupervised)
+    st.divider()
+    st.subheader("Traffic patterns found by K-Means")
+    patterns = load_metrics(settings.simulation.path("models/patterns.json"))
+    slots = load_csv(settings.simulation.path("data/patterns.csv"))
+    if not patterns or slots.empty:
+        st.info("No pattern analysis yet. Run `python scripts/analyze_patterns.py`.")
+    else:
+        k = patterns["chosen_k"]
+        st.caption(f"K-Means grouped {patterns['slots']:,} slots of 15 minutes by traffic only "
+                   "(vehicles, queue, waiting, congestion), without knowing the time or the day. "
+                   f"It chose k = {k} (silhouette {patterns['silhouette_scores'][str(k)]:.2f}).")
+        table = pd.DataFrame(patterns["clusters"])
+        table = table.assign(share=(table["share_of_time"] * 100).round(0).astype(int).astype(str) + "%",
+                             congested=(table["congested_share"] * 100).round(0).astype(int).astype(str) + "%")
+        st.dataframe(table[["name", "share", "vehicles_per_min", "avg_queue", "avg_waiting_time_s", "congested",
+                            "typical_hours", "most_common_day"]].rename(columns={
+            "name": "Pattern", "share": "Share of time", "vehicles_per_min": "Vehicles / min",
+            "avg_queue": "Avg queue", "avg_waiting_time_s": "Avg wait (s)", "congested": "Congested",
+            "typical_hours": "Typical hours", "most_common_day": "Most common day"}).round(1),
+            hide_index=True, width="stretch")
+
+        names = [c["name"] for c in sorted(patterns["clusters"], key=lambda c: c["rank"])]
+        typical = (slots.groupby(["day_of_week", "hour"])["pattern_rank"]
+                   .agg(lambda s: s.mode().iloc[0]).unstack("hour"))
+        typical.index = [("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[int(i)] for i in typical.index]
+        n = len(names)
+        palette = ["#d9d9d9", "#9ecae1", "#fd8d3c", "#d62728", "#7f0000", "#3f007d"][:n]
+        scale = []
+        for i, colour in enumerate(palette):
+            scale += [[i / n, colour], [(i + 1) / n, colour]]
+        heat = go.Figure(go.Heatmap(
+            z=typical.values, x=list(typical.columns), y=list(typical.index), zmin=-0.5, zmax=n - 0.5,
+            colorscale=scale, customdata=[[names[int(v)] for v in row] for row in typical.values],
+            hovertemplate="%{y} %{x}:00 · %{customdata}<extra></extra>",
+            colorbar={"tickvals": list(range(n)), "ticktext": names, "title": "Pattern"}))
+        heat.update_layout(title="Most common pattern by day and hour (found without being told the time)",
+                           xaxis_title="Hour", yaxis={"autorange": "reversed"})
+        left, right = st.columns([2, 1])
+        left.plotly_chart(heat, width="stretch")
+        sil = pd.DataFrame([{"k": int(k_), "silhouette": v} for k_, v in patterns["silhouette_scores"].items()])
+        right.plotly_chart(px.line(sil, x="k", y="silhouette", markers=True,
+                                   title="Choosing k: silhouette score (higher = clearer groups)"),
                            width="stretch")
 
 # -------------------------------------------------------------------- ML

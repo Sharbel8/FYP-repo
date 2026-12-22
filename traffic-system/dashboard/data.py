@@ -29,7 +29,8 @@ class DashboardDataService:
     # ----------------------------------------------------------------- runs
     def run_ids(self) -> list[str]:
         """All runs that stored data, newest first."""
-        ids = self.aggregates.collection.distinct("run_id")
+        # Older records (before the SUMO version) have no run_id: skip them.
+        ids = [r for r in self.aggregates.collection.distinct("run_id") if isinstance(r, str) and r]
         latest = {}
         for run_id in ids:
             doc = self.aggregates.find_many({"run_id": run_id}, limit=1, sort=[("created_at", -1)])

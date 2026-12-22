@@ -29,6 +29,8 @@ def test_dashboard_service() -> None:
     runs.upsert_run(run_id="c1", summary={"purpose": "comparison", "controller": "fixed", "scenario": "s"})
     health.upsert_heartbeat(component="sumo_simulation", status="ok", metrics={"run_id": "live_x"})
 
+    # an old record from the hardware version, without a run_id, must be ignored
+    aggregates.insert_aggregate(window_start=start, window_end=start, features={}, lane_id="north")
     service = DashboardDataService(aggregates, predictions, runs, health)
     assert service.run_ids() == ["live_x"]
     latest = service.latest_by_approach("live_x")

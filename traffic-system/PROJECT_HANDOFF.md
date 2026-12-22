@@ -27,6 +27,9 @@ PIPELINE
 5. ml/ trains a Random Forest classifier (next-minute congestion low/medium/high)
    and a regressor (next-minute arrivals), tested on unseen whole days against
    a persistence baseline. Metrics in models/metrics.json.
+   ml/patterns.py runs K-Means (unsupervised) on 15-minute intersection slots
+   to discover traffic patterns (quiet, normal, busy, heavy congestion);
+   k chosen by silhouette score. Output models/patterns.json, data/patterns.csv.
 6. simulation/controllers.py: fixed, actuated (SUMO built-in), adaptive
    (queue-based, ours), ml (adaptive + ML forecasts). EmergencyPriority wraps
    any controller to give ambulances green early (on by default for adaptive/ml).
@@ -49,6 +52,7 @@ values), logging instead of print, docstrings, every module covered by tests
 python scripts/check_mongo.py
 python scripts/generate_dataset.py          # 14 simulated days
 python scripts/train_models.py
+python scripts/analyze_patterns.py
 python scripts/compare_controllers.py        # all 7 scenarios
 streamlit run dashboard/app.py
 python scripts/run_live_demo.py --controller ml --start-hour 7    # jury demo with SUMO-GUI

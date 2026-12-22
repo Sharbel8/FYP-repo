@@ -17,6 +17,7 @@ traffic light**, all shown on a **Streamlit dashboard**.
 | Signal duration monitoring | Green/red seconds per approach per minute, phase, light state |
 | Traffic pattern analysis | 14 simulated days: rush hours, quiet nights, quieter Saturdays, busy Sundays, plus ambulances, accidents, event surges and rainy days |
 | Congestion measurement | Queue length, waiting time, road occupancy → congestion score → low / medium / high |
+| Traffic pattern analysis (ML) | K-Means (unsupervised) groups 15-minute slots into patterns such as quiet, normal, busy and heavy congestion, without being told the time |
 | ML prediction | Random Forest predicts next-minute congestion (classification) and next-minute arrivals (regression), tested on unseen days against a baseline |
 | Smart traffic light | 4 controllers compared on identical traffic: fixed-time, SUMO actuated, our adaptive, our ML-assisted; ambulance priority |
 | Scenarios | Weekday, rush hour, busy Sunday, ambulances, accident, event surge, rain (`simulation/scenarios.py`) |
@@ -58,6 +59,7 @@ copy .env.example .env
 python scripts/check_mongo.py               # 0. MongoDB OK?
 python scripts/generate_dataset.py          # 1. simulate 14 days -> data/dataset.csv + MongoDB  (~10 min)
 python scripts/train_models.py              # 2. train both ML models -> models/
+python scripts/analyze_patterns.py          # 2b. K-Means traffic patterns -> models/patterns.json
 python scripts/compare_controllers.py       # 3. all 7 scenarios x 4 lights (~20 min)
 python scripts/compare_controllers.py --scenario ambulance          # one scenario
 streamlit run dashboard/app.py              # 4. dashboard

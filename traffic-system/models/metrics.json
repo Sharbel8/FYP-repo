@@ -1,6 +1,6 @@
 {
-  "model_version": "random_forest-20261219T143441Z",
-  "trained_at": "2026-12-19T14:34:41.484062+00:00",
+  "model_version": "random_forest-20261222T022147Z",
+  "trained_at": "2026-12-22T02:21:47.285430+00:00",
   "train_rows": 69108,
   "test_rows": 11520,
   "test_days": [
