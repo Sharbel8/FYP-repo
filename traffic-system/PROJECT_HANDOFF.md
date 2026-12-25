@@ -31,10 +31,12 @@ PIPELINE
    to discover traffic patterns (quiet, normal, busy, heavy congestion);
    k chosen by silhouette score. Output models/patterns.json, data/patterns.csv.
 6. simulation/controllers.py: fixed, actuated (SUMO built-in), adaptive
-   (queue-based, ours), ml (adaptive + ML forecasts). EmergencyPriority wraps
+   (queue-based, ours: compares stopped cars with stopped cars, so slow traffic
+   in rain does not hold a green), ml (adaptive + ML forecasts). EmergencyPriority wraps
    any controller to give ambulances green early (on by default for adaptive/ml).
    scripts/compare_controllers.py runs every scenario under all four lights on
-   identical traffic and compares waiting time, queues and ambulance delay.
+   identical traffic, averaged over 3 random seeds, and compares waiting time,
+   queues and ambulance delay.
 7. dashboard/app.py (Streamlit): live intersection, traffic patterns, ML
    results, controller comparison.
 
@@ -63,4 +65,5 @@ python scripts/run_live_demo.py --controller ml --start-hour 7    # jury demo wi
 - Jul–Sep 2026: hardware + computer vision design (camera, YOLO, tracking, Arduino LDR timing), steps 1–9 built.
 - Nov 2026: hardware dropped. SUMO chosen as the data source (exact ground truth).
 - Dec 2026: code restructured around SUMO. Hardware modules removed (they remain in git history on the old branches).
+- Dec 2026: adaptive rule changed to queue-vs-queue (fixes rain); results averaged over 3 seeds; one-click start_demo.bat.
 - Dec 2026: scenarios added: busy Sundays, ambulance priority, accidents, event surges, rain.

@@ -37,8 +37,9 @@ controller:
   default: fixed
   min_green_seconds: 8
   max_green_seconds: 60
-  # Switch early when the waiting side has this many more queued vehicles
-  queue_switch_margin: 0
+  # Switch when the red side's queue >= ratio x the green side's queue + margin
+  queue_switch_ratio: 2.0
+  queue_switch_margin: 2
   # Smart lights (adaptive, ml) give ambulances green early
   emergency_priority: true
 

@@ -60,18 +60,23 @@ python scripts/check_mongo.py               # 0. MongoDB OK?
 python scripts/generate_dataset.py          # 1. simulate 14 days -> data/dataset.csv + MongoDB  (~10 min)
 python scripts/train_models.py              # 2. train both ML models -> models/
 python scripts/analyze_patterns.py          # 2b. K-Means traffic patterns -> models/patterns.json
-python scripts/compare_controllers.py       # 3. all 7 scenarios x 4 lights (~20 min)
+python scripts/compare_controllers.py       # 3. all 7 scenarios x 4 lights, 3 seeds each (~1-2 h; --seeds 1 is quicker)
+python scripts/import_comparison.py         #    or: load the ready-made data/comparison.csv into MongoDB
 python scripts/compare_controllers.py --scenario ambulance          # one scenario
 streamlit run dashboard/app.py              # 4. dashboard
 ```
 
 ### Jury demo
 
+**Double-click `start_demo.bat`** (MongoDB must be running). It opens the dashboard in
+the browser and SUMO-GUI with the morning rush hour; the dashboard's Live tab follows
+the simulation by itself. `start_demo.bat adaptive` uses another controller.
+
+By hand instead:
+
 ```bash
-# terminal 1
-streamlit run dashboard/app.py
-# terminal 2: SUMO-GUI opens; the dashboard's Live tab updates every few seconds
-python scripts/run_live_demo.py --controller ml --start-hour 7
+streamlit run dashboard/app.py                                        # terminal 1
+python scripts/run_live_demo.py --controller ml --start-hour 7 --delay 150   # terminal 2
 ```
 
 ### Useful options

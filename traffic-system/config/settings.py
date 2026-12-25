@@ -62,7 +62,8 @@ class ControllerSettings:
     default: str = "fixed"
     min_green_seconds: int = 8
     max_green_seconds: int = 60
-    queue_switch_margin: int = 0
+    queue_switch_margin: int = 2
+    queue_switch_ratio: float = 2.0
     emergency_priority: bool = True
 
 
@@ -178,6 +179,9 @@ def _build_settings(raw: dict[str, Any]) -> Settings:
             ),
             queue_switch_margin=int(
                 ctrl_raw.get("queue_switch_margin", ControllerSettings.queue_switch_margin)
+            ),
+            queue_switch_ratio=float(
+                ctrl_raw.get("queue_switch_ratio", ControllerSettings.queue_switch_ratio)
             ),
             emergency_priority=_as_bool(
                 ctrl_raw.get("emergency_priority", ControllerSettings.emergency_priority)

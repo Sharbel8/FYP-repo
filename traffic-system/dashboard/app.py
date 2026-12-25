@@ -79,23 +79,35 @@ live_tab, patterns_tab, ml_tab, compare_tab = st.tabs(
 )
 
 # ------------------------------------------------------------------ LIVE
-with live_tab:
-    if not run_ids:
-        st.info("No simulation data in MongoDB yet. Run `python scripts/run_live_demo.py`.")
-    else:
-        live_runs = [r for r in run_ids if r.startswith("live_")] or run_ids
-        live_run = st.selectbox("Run", live_runs, key="live_run")
+AUTO_RUN = "Newest live run (follows the demo automatically)"
 
+with live_tab:
+    if service is None:
+        st.info("Start MongoDB to see the live intersection.")
+    else:
         @st.fragment(run_every=settings.dashboard.refresh_seconds)
         def live_view() -> None:
+            # The run list is re-read every few seconds, so a demo started after the
+            # page opened appears by itself (no F5 needed).
+            fresh = service.run_ids()
+            live_runs = [r for r in fresh if r.startswith("live_")]
+            if not live_runs:
+                st.info("Waiting for a live demo… Start it with `start_demo.bat` "
+                        "or `python scripts/run_live_demo.py`.")
+                return
+            choice = st.selectbox("Run", [AUTO_RUN, *live_runs], key="live_run_choice")
+            live_run = live_runs[0] if choice == AUTO_RUN or choice not in live_runs else choice
+            if choice == AUTO_RUN:
+                st.caption(f"Showing `{live_run}`")
             beat = service.heartbeat() or {}
             metrics = beat.get("metrics", {})
-            if metrics.get("run_id") == live_run:
-                hours, rest = divmod(int(metrics.get("sim_time", 0)), 3600)
-                st.caption(f"Controller: **{controller_label(metrics.get('controller'))}** · "
-                           f"simulated time {hours:02d}:{rest // 60:02d} · "
-                           f"{metrics.get('vehicles_in_network', 0)} vehicles on the roads")
             latest = service.latest_by_approach(live_run)
+            if metrics.get("run_id") == live_run:
+                # clock time of the newest minute (e.g. 07:33), not time since the start
+                clock = pd.to_datetime(latest["window_end"]).max() if not latest.empty else None
+                when = f"simulated clock {clock:%a %H:%M}" if clock is not None else "starting…"
+                st.caption(f"Controller: **{controller_label(metrics.get('controller'))}** · {when} · "
+                           f"{metrics.get('vehicles_in_network', 0)} vehicles on the roads")
             predictions = service.latest_predictions(live_run)
             cols = st.columns(4)
             for col, approach in zip(cols, APPROACHES):
@@ -264,8 +276,15 @@ with compare_tab:
             st.success(f"**{best['Controller']}** cuts average waiting time by **{saving:.0%}** compared with "
                        f"the fixed-time light ({float(fixed.iloc[0]):.1f} s → {float(best['avg_waiting_time_s']):.1f} s).")
         left, right = st.columns(2)
+        bar_args = {}
+        if {"wait_min_s", "wait_max_s"} <= set(view.columns) and view["wait_max_s"].notna().all():
+            avg = view["avg_waiting_time_s"].astype(float)
+            bar_args = {"error_y": view["wait_max_s"].astype(float) - avg,
+                        "error_y_minus": avg - view["wait_min_s"].astype(float)}
+            seeds = int(float(view["seeds"].iloc[0])) if "seeds" in view else 1
+            st.caption(f"Average of {seeds} runs with different random traffic; the thin lines show the lowest and highest run.")
         left.plotly_chart(px.bar(view, x="Controller", y="avg_waiting_time_s", color="Controller", text_auto=".1f",
-                                 title="Average waiting time per vehicle (s)"), width="stretch")
+                                 title="Average waiting time per vehicle (s)", **bar_args), width="stretch")
         right.plotly_chart(px.bar(view, x="Controller", y="avg_queue", color="Controller", text_auto=".2f",
                                   title="Average queue length (vehicles)"), width="stretch")
 

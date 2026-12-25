@@ -67,6 +67,7 @@ def _build_base_controller(conn: Any, settings: Settings, options: RunOptions) -
         min_green=ctrl.min_green_seconds,
         max_green=ctrl.max_green_seconds,
         queue_margin=ctrl.queue_switch_margin,
+        queue_ratio=ctrl.queue_switch_ratio,
     )
     name = options.controller
     if name == "fixed":

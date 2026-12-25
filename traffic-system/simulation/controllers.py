@@ -56,19 +56,23 @@ class ActuatedController(Controller):
 
 @dataclass
 class AdaptiveParams:
-    min_green: int = 10
+    min_green: int = 8
     max_green: int = 60
-    queue_margin: int = 4
+    queue_margin: int = 2
+    queue_ratio: float = 2.0
     lookahead_s: float = 15.0
 
 
 class AdaptiveController(Controller):
     """
-    Queue-based adaptive control (decides every second):
+    Queue-based adaptive control (decides every second). It compares STOPPED
+    cars with stopped cars, so slow-moving traffic (rain, a jam) does not keep
+    a green going for nothing:
 
     - keep green at least ``min_green`` seconds (safety / pedestrians)
-    - switch if the green side is empty and someone waits on the red side
-    - switch if the red side's queue beats the green side's demand by ``queue_margin``
+    - switch when the green side's queue has cleared and someone waits on red
+    - switch when the red side's queue is at least ``queue_ratio`` x the green
+      side's queue + ``queue_margin`` cars
     - always switch after ``max_green`` seconds so nobody waits forever
     """
 
@@ -92,6 +96,9 @@ class AdaptiveController(Controller):
     def extra_demand(self, approach: str) -> float:  # noqa: ARG002
         return 0.0
 
+    def green_extra_demand(self, approach: str) -> float:
+        return self.extra_demand(approach)
+
     def max_green_for(self, served: tuple[str, ...], waiting: tuple[str, ...]) -> int:  # noqa: ARG002
         return self.params.max_green
 
@@ -110,15 +117,16 @@ class AdaptiveController(Controller):
         served = self.green_phases[phase]
         waiting = tuple(a for group in self.green_phases.values() for a in group if a not in served)
         live = collector.live
-        green_demand = sum(live[a].vehicles + self.extra_demand(a) for a in served)
+        green_queue = sum(live[a].halting for a in served)
+        green_demand = green_queue + sum(self.green_extra_demand(a) for a in served)
         red_queue = sum(live[a].halting + self.extra_demand(a) for a in waiting)
 
         if elapsed < self.params.min_green or red_queue < 1:
             return
         switch = (
             elapsed >= self.max_green_for(served, waiting)
-            or green_demand < 1
-            or red_queue >= green_demand + self.params.queue_margin
+            or green_queue == 0                                   # queue cleared
+            or red_queue >= self.params.queue_ratio * green_demand + self.params.queue_margin
         )
         if switch:
             # next phase in the program is this green's yellow
@@ -131,7 +139,7 @@ class MLController(AdaptiveController):
 
     The runner feeds every finished window to ``predictor``; this controller
     reads its latest forecasts:
-    - predicted arrivals are added to each side's demand (look-ahead)
+    - predicted arrivals are added to the waiting (red) side's demand (look-ahead)
     - a side predicted to be "high" congestion gets a longer maximum green
     """
 
@@ -152,9 +160,14 @@ class MLController(AdaptiveController):
         self.window_seconds = window_seconds
 
     def extra_demand(self, approach: str) -> float:
-        # vehicles expected to arrive during the next few seconds
+        # vehicles expected to arrive on a RED road during the next few seconds
         per_second = self.predictor.predicted_arrivals(approach) / self.window_seconds
         return per_second * self.params.lookahead_s
+
+    def green_extra_demand(self, approach: str) -> float:  # noqa: ARG002
+        # Predicted arrivals are not used to hold a green: in slow traffic (rain)
+        # that kept greens too long. They only help the waiting side get its turn.
+        return 0.0
 
     def max_green_for(self, served: tuple[str, ...], waiting: tuple[str, ...]) -> int:
         served_high = any(self.predictor.predicted_label(a) == "high" for a in served)

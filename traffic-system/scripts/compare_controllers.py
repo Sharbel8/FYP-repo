@@ -8,7 +8,8 @@ Scenarios (see simulation/scenarios.py):
     weekday, rush_hour, sunday, ambulance, accident, event_surge, rain
 
 Examples:
-    python scripts/compare_controllers.py                         # ALL scenarios (~15 min)
+    python scripts/compare_controllers.py                         # ALL scenarios, 3 seeds each
+    python scripts/compare_controllers.py --seeds 1               # quicker: 1 seed each
     python scripts/compare_controllers.py --scenario ambulance
     python scripts/compare_controllers.py --scenario rush_hour --scale 1.2   # 20% more traffic
 
@@ -36,32 +37,49 @@ COLUMNS = ("scenario", "title", "controller", "base_controller", "emergency_prio
            "avg_waiting_time_s", "avg_time_loss_s", "avg_travel_time_s", "p95_waiting_time_s",
            "avg_queue", "max_queue", "high_congestion_share", "vehicles_completed",
            "emergency_vehicles_completed", "emergency_avg_waiting_time_s", "emergency_avg_time_loss_s",
-           "preemptions", "waiting_vs_fixed_pct")
+           "preemptions", "seeds", "wait_min_s", "wait_max_s", "waiting_vs_fixed_pct")
 
 
-def run_scenario(settings, name: str, *, controllers, seed: int, scale: float, repos, logger) -> list[dict]:
+def _average(runs: list[dict]) -> dict:
+    """Mean of every numeric metric over the seeds; keeps the range of the average wait."""
+    out = dict(runs[0])
+    for key, value in runs[0].items():
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            values = [r.get(key) for r in runs if isinstance(r.get(key), (int, float))]
+            out[key] = round(sum(values) / len(values), 3) if values else value
+    waits = [r["avg_waiting_time_s"] for r in runs]
+    out.update({"seeds": len(runs), "wait_min_s": round(min(waits), 2), "wait_max_s": round(max(waits), 2)})
+    return out
+
+
+def run_scenario(settings, name: str, *, controllers, seed: int, seeds: int, scale: float, repos, logger) -> list[dict]:
     scenario = SCENARIOS[name]
     start = start_datetime(settings, scenario.start_hour)
     start = start + timedelta(days=(scenario.weekday - start.weekday()) % 7)
     label = name if scale == 1.0 and seed == TEST_SEED else f"{name}_scale{scale}_seed{seed}"
-    routes = write_route_file(
-        settings.simulation.path(settings.simulation.routes_dir) / f"scenario_{label}.rou.xml",
-        scenario.demand_options(seed=seed, scale=scale),
-    )
     variants = [(c, p) for c in controllers for p in ((False, True) if scenario.priority_variants else (None,))]
+    per_variant: dict[tuple, list[dict]] = {v: [] for v in variants}
+    for s in range(seed, seed + seeds):
+        routes = write_route_file(
+            settings.simulation.path(settings.simulation.routes_dir) / f"scenario_{label}_s{s}.rou.xml",
+            scenario.demand_options(seed=s, scale=scale),
+        )
+        for controller, priority in variants:
+            predictor = load_predictor(settings, required=True) if controller == "ml" else None
+            suffix = "" if priority is None else ("_prio" if priority else "_noprio")
+            per_variant[(controller, priority)].append(run_simulation(settings, RunOptions(
+                route_file=routes, controller=controller, end_seconds=scenario.hours * 3600, start_time=start,
+                run_id=f"scenario_{label}_{controller}{suffix}_s{s}", seed=s, predictor=predictor,
+                emergency_priority=priority,
+            )))
+
     results = []
-    for controller, priority in variants:
-        predictor = load_predictor(settings, required=True) if controller == "ml" else None
-        summary = run_simulation(settings, RunOptions(
-            route_file=routes, controller=controller, end_seconds=scenario.hours * 3600, start_time=start,
-            run_id=f"scenario_{label}_{controller}{'' if priority is None else ('_prio' if priority else '_noprio')}",
-            seed=seed, predictor=predictor, emergency_priority=priority,
-        ))
-        summary.update({"purpose": "comparison", "scenario": label, "title": scenario.title,
-                        "description": scenario.description})
+    for (controller, priority), runs in per_variant.items():
+        summary = _average(runs)
+        suffix = "" if priority is None else ("_prio" if priority else "_noprio")
+        summary.update({"run_id": f"scenario_{label}_{controller}{suffix}", "purpose": "comparison",
+                        "scenario": label, "title": scenario.title, "description": scenario.description})
         results.append(summary)
-        if repos:
-            repos["simulation_runs"].upsert_run(run_id=summary["run_id"], summary=summary)
 
     base = next((r["avg_waiting_time_s"] for r in results if r["controller"] == "fixed"), None)
     for r in results:
@@ -69,11 +87,12 @@ def run_scenario(settings, name: str, *, controllers, seed: int, scale: float, r
         if repos:
             repos["simulation_runs"].upsert_run(run_id=r["run_id"], summary=r)
 
-    print(f"\n=== {scenario.title}  [{label}]")
-    print(f"{'controller':<20} {'avg wait (s)':>12} {'p95 wait':>9} {'avg queue':>10} {'vs fixed':>9} {'ambulance wait':>15}")
+    print(f"\n=== {scenario.title}  [{label}]  average of {seeds} seed(s)")
+    print(f"{'controller':<20} {'avg wait (s)':>12} {'range':>11} {'avg queue':>10} {'vs fixed':>9} {'ambulance wait':>15}")
     for r in results:
         amb = r.get("emergency_avg_waiting_time_s")
-        print(f"{r['controller']:<20} {r['avg_waiting_time_s']:>12.1f} {r['p95_waiting_time_s']:>9.0f} "
+        rng = f"{r['wait_min_s']:.0f}-{r['wait_max_s']:.0f}"
+        print(f"{r['controller']:<20} {r['avg_waiting_time_s']:>12.1f} {rng:>11} "
               f"{r['avg_queue']:>10.2f} {r['waiting_vs_fixed_pct']:>8.1f}% "
               f"{('' if amb is None else f'{amb:.1f} s'):>15}")
     return results
@@ -83,7 +102,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenario", default="all", choices=["all", *SCENARIOS])
     parser.add_argument("--scale", type=float, default=1.0, help="demand multiplier")
-    parser.add_argument("--seed", type=int, default=TEST_SEED, help="keep different from the dataset seed")
+    parser.add_argument("--seed", type=int, default=TEST_SEED, help="first seed (keep different from the dataset seed)")
+    parser.add_argument("--seeds", type=int, default=3,
+                        help="how many seeds to average (traffic is random: 3 gives fairer results than 1)")
     parser.add_argument("--controllers", nargs="+", default=list(CONTROLLER_NAMES), choices=CONTROLLER_NAMES)
     parser.add_argument("--no-mongo", action="store_true")
     args = parser.parse_args()
@@ -97,7 +118,7 @@ def main() -> int:
     all_results = []
     for name in names:
         all_results += run_scenario(settings, name, controllers=args.controllers, seed=args.seed,
-                                    scale=args.scale, repos=repos, logger=logger)
+                                    seeds=args.seeds, scale=args.scale, repos=repos, logger=logger)
 
     # Keep other scenarios already in the file; replace rows of the scenarios just run.
     out = settings.simulation.path("data/comparison.csv")

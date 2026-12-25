@@ -1,6 +1,9 @@
 """
 JURY DEMO - Run the intersection in SUMO-GUI while the dashboard updates live.
 
+Easiest: double-click start_demo.bat (opens the dashboard and SUMO-GUI).
+
+Or by hand:
 1. Start MongoDB
 2. Terminal 1:  streamlit run dashboard/app.py
 3. Terminal 2:  python scripts/run_live_demo.py --controller ml --start-hour 7
@@ -12,6 +15,7 @@ data window arrives on the dashboard every few real seconds.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 
 import _bootstrap  # noqa: F401
 
@@ -39,7 +43,8 @@ def main() -> int:
     if repos is None:
         raise SystemExit("The live demo needs MongoDB running (the dashboard reads from it).")
     start = start_datetime(settings, args.start_hour)
-    run_id = f"live_{args.controller}_{start:%Y%m%d_%H%M}"
+    # unique per demo (real clock), so a second demo never mixes with the first
+    run_id = f"live_{args.controller}_{datetime.now():%Y%m%d_%H%M%S}"
     routes = write_route_file(
         settings.simulation.path(settings.simulation.routes_dir) / "live_demo.rou.xml",
         DemandOptions(start_hour=args.start_hour, hours=args.hours, start_weekday=start.weekday(), seed=7),
